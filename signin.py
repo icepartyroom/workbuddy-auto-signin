@@ -1254,9 +1254,14 @@ def run_growth(headers, endpoint):
                 loc = locs[0]
                 dcode, dbody = post(base + "/buddy/travel/depart", headers,
                                     {"location_id": loc.get("id")})
-                if _check_auth(dcode):
+                dmsg = (dig(dbody, "msg") or "") if isinstance(dbody, dict) else ""
+                if dcode == 403 and "no active buddy" in dmsg.lower():
+                    # 账号尚未激活 Buddy：属于正常账号状态，不是认证/权限失效，
+                    # 只是这次没法派它出门；跳过派出，其余成长中心任务继续执行。
+                    parts.append("尚未激活 Buddy，跳过派出")
+                elif _check_auth(dcode):
                     return 1, _auth_failure(dcode)
-                if 200 <= dcode < 300:
+                elif 200 <= dcode < 300:
                     loc_name = (dig(dbody, "location") or {}).get("name", "?")
                     dur = dig(dbody, "duration_hours") or (dig(dbody, "location") or {}).get("duration_hours", "?")
                     parts.append("派 Buddy 去%s（%s 小时后回）" % (loc_name, dur))
