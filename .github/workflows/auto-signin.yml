@@ -1,0 +1,80 @@
+name: WorkBuddy Auto Signin
+
+# 云端为主：每天北京时间 05:00、18:00 各运行一次完整三任务；失败时 GitHub 会自动发邮件提醒。
+# 云端凭据副本由本机 WorkBuddyCredentialRenew 每天自动导出、校验并更新到 Secret。
+on:
+  schedule:
+    - cron: "0 21 * * *"   # 北京时间次日 05:00
+    - cron: "0 10 * * *"   # 北京时间 18:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbuddy-signin
+  cancel-in-progress: false
+
+jobs:
+  signin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 明文凭据由本机 export_plaintext.py 导出后存入 Actions Secrets，
+      # 绝不入库。工作流把它落到临时文件并授权 600，用完即删。
+      WORKBUDDY_AUTH_FILE: /tmp/wb-auth/workbuddy-desktop.info
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Materialize credential (600, from Secrets)
+        env:
+          CRED_JSON: ${{ secrets.WORKBUDDY_CREDENTIAL_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRED_JSON}" ]; then
+            echo "::error::缺少 Secret WORKBUDDY_CREDENTIAL_JSON。请在本机跑 export_plaintext.py --write 后，把文件内容作为该 Secret 存入。"
+            exit 1
+          fi
+          mkdir -p /tmp/wb-auth
+          umask 077
+          printf '%s' "${CRED_JSON}" > /tmp/wb-auth/workbuddy-desktop.info
+          chmod 600 /tmp/wb-auth/workbuddy-desktop.info
+
+      - name: Sign in (signin.py auto)
+        run: |
+          set -euo pipefail
+          python signin.py auto | tee signin-output.json
+
+      - name: Summarize
+        if: always()
+        run: |
+          set -euo pipefail
+          # 只回显 report / result 等非敏感字段；signin.py 本身已对 token 做脱敏
+          if [ -f signin-output.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          try:
+              d = json.load(open("signin-output.json", encoding="utf-8"))
+          except Exception as e:
+              print("解析输出失败：%s" % type(e).__name__)
+          else:
+              print("### WorkBuddy 签到结果")
+              print()
+              print("- result: `%s`" % d.get("result"))
+              if d.get("report"):
+                  print("- 汇报: %s" % d["report"])
+              if d.get("growth"):
+                  print("- 成长中心: %s" % d["growth"])
+              print("- needs_attention: `%s`" % d.get("needs_attention"))
+          PY
+          fi
+
+      - name: Cleanup credential
+        if: always()
+        run: rm -rf /tmp/wb-auth

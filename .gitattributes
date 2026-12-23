@@ -1,0 +1,18 @@
+# 显式固定换行符，不依赖每台机器的 core.autocrlf 设置。
+#
+# 原因：GitHub Actions 在 Linux 上执行 .yml 里的 bash 脚本。若这些文件以 CRLF
+# 入库，bash 会因 \r 报错（如 "set: invalid option"）。所以文本文件一律 LF 入库。
+# 而 .bat / .ps1 是 Windows 脚本，必须以 CRLF 检出才能正常执行。
+
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制文件不要做换行转换
+*.jpg binary
+*.png binary
+*.ico binary
+
+# 凭据类文件永不入库（双保险，主防线在 .gitignore）
+*.info -text

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# WorkBuddy local workspace data (contains credentials / memory / automation config)
+.workbuddy/
+signin.log
+renew.log
+
+# 凭据类文件一律禁止入库（明文凭据默认落在 ~/.workbuddy/auth/，本就不在仓库内，
+# 这里再加一道防线：即使有人改了导出路径也不会误提交）
+*.info
+cloud-plaintext*
+*credential*.json
+github-token*
+.env
